@@ -1,0 +1,304 @@
+{
+  "_comment": "Copyright © 2026, Oracle and/or its affiliates. ** Licensed under the Universal Permissive License (UPL), Version 1.0  as shown at oss.oracle.com/licenses/upl",
+  "specification": {
+    "jsonSchemaName": "Workflow.spec",
+    "jsonSchemaVersion": "1",
+    "inputs": [],
+    "outputSpecification": " ",
+    "agentsValueMappings": [],
+    "dataPipeline": {
+      "pipelineNodes": [
+        {
+          "id": "start",
+          "code": "START",
+          "type": "START",
+          "metadata": {
+            "description": "Start of data pipeline",
+            "name": "Start"
+          },
+          "outcomes": {
+            "success": "1777549364369"
+          },
+          "inputs": [],
+          "diagram": {
+            "x": 5572,
+            "y": 5000
+          }
+        },
+        {
+          "id": "1777549364369",
+          "code": "GET_QUERY_TYPE",
+          "type": "CODE",
+          "metadata": {
+            "name": "Get Query Type",
+            "returnType": "string",
+            "sourceCode": "const input = $context.$triggers.REST.$input || {};\nconst hasValue = (value) => value !== null && value !== undefined && String(value).trim() !== \"\" && String(value).trim() !== \"<provide a value>\";\n\nif (hasValue(input.managerId)) return \"ManagerId\";\nreturn \"\";"
+          },
+          "outcomes": {
+            "success": "1777549457797"
+          },
+          "inputs": [],
+          "outputSpecification": "{\n  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"result\": {\n      \"type\": \"object\"\n    },\n    \"timeout\": {\n      \"type\": \"boolean\"\n    },\n    \"error\": {\n      \"type\": \"string\"\n    }\n  },\n  \"additionalProperties\": false,\n  \"required\": [\n    \"result\",\n    \"timeout\",\n    \"error\"\n  ]\n}",
+          "diagram": {
+            "x": 5450,
+            "y": 5206
+          }
+        },
+        {
+          "id": "1777549457797",
+          "code": "CHECKMANAGERID",
+          "type": "CONDITION",
+          "metadata": {
+            "name": "checkManagerId"
+          },
+          "outcomes": {
+            "true": "VALIDATE_MANAGER_ID",
+            "false": "1777549811760"
+          },
+          "inputs": [
+            {
+              "id": "1777549457798_1",
+              "name": "condition",
+              "type": "string",
+              "value": "{{$context.$nodes.GET_QUERY_TYPE.$output.result==\"ManagerId\"}}"
+            }
+          ],
+          "convergenceTargetId": "1777549811760",
+          "diagram": {
+            "x": 5450,
+            "y": 5428
+          }
+        },
+        {
+          "id": "VALIDATE_REQUEST_WORKERCOUNTBYMANAGERANDJOB",
+          "code": "VALIDATE_REQUEST_WORKERCOUNTBYMANAGERANDJOB",
+          "type": "CODE",
+          "metadata": {
+            "name": "Validate Request Workercountbymanagerandjob",
+            "description": "Builds manager-scoped aggregation filters from the primary assignment. Counts all direct and indirect reports; rejects missing or malformed assignment IDs before the request.",
+            "returnType": "object",
+            "sourceCode": "const rows = $context.$nodes.FETCH_MANAGER_ASSIGNMENT.$output?.items;\nconst managerAssignmentId = rows?.[0]?.AssignmentId;\nif (typeof managerAssignmentId === 'number' && !Number.isSafeInteger(managerAssignmentId)) throw new Error('Unsafe manager assignment identifier');\nif (managerAssignmentId === null || managerAssignmentId === undefined || !/^[1-9][0-9]{0,29}$/.test(String(managerAssignmentId))) throw new Error('Manager primary assignment could not be resolved');\nreturn {payload: JSON.stringify({\n  facets: ['JobName'],\n  securityFilters: {type: 'PersonSearch', value: 'AdvancedSearch'},\n  filters: [\n    {name: 'Manager', terms: [String(managerAssignmentId)]},\n    {name: 'ManagerReports', value: 'ALL'},\n    {name: 'PrimaryAssignmentOnly', value: true}\n  ]\n})};",
+            "errorNodeId": "HR_REQUEST_REJECTED"
+          },
+          "outcomes": {
+            "success": "1777548997797"
+          },
+          "inputs": [],
+          "outputSpecification": "{\n  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"result\": {\n      \"type\": \"object\"\n    },\n    \"timeout\": {\n      \"type\": \"boolean\"\n    },\n    \"error\": {\n      \"type\": \"string\"\n    }\n  },\n  \"additionalProperties\": false,\n  \"required\": [\n    \"result\",\n    \"timeout\",\n    \"error\"\n  ]\n}",
+          "diagram": {
+            "x": 5000,
+            "y": 6094
+          }
+        },
+        {
+          "id": "1777548997797",
+          "code": "WORKERCOUNTBYMANAGERANDJOB",
+          "type": "BO_FUNCTION",
+          "metadata": {
+            "businessObjectCode": "ORA_HCM_GLOBALHUMA_XX_PERSONSEARCHESGHR",
+            "functionName": "GetWorkerCount",
+            "name": "Get Worker Count by Manager and Job",
+            "description": "Returns worker aggregation counts using the supplied workerAggregationsV2 JSON payload."
+          },
+          "outcomes": {
+            "success": "1777549811760"
+          },
+          "inputs": [
+            {
+              "id": "1777549059281_1",
+              "name": "payload",
+              "value": "{{$context.$nodes.VALIDATE_REQUEST_WORKERCOUNTBYMANAGERANDJOB.$output.result.payload}}",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "outputSpecification": "{}",
+          "diagram": {
+            "x": 5000,
+            "y": 6316
+          }
+        },
+        {
+          "id": "1777549811760",
+          "code": "GET_WORKERS_CNT",
+          "type": "CODE",
+          "metadata": {
+            "name": "Get Worker Counts",
+            "returnType": "array",
+            "sourceCode": "const type = $context.$nodes.GET_QUERY_TYPE.$output.result;\nif (type !== \"ManagerId\") return [];\nreturn $context.$nodes.WORKERCOUNTBYMANAGERANDJOB.$output?.facets?.[0]?.values ?? [];"
+          },
+          "outcomes": {
+            "success": "end"
+          },
+          "inputs": [],
+          "outputSpecification": "{\n  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"result\": {\n      \"type\": \"object\"\n    },\n    \"timeout\": {\n      \"type\": \"boolean\"\n    },\n    \"error\": {\n      \"type\": \"string\"\n    }\n  },\n  \"additionalProperties\": false,\n  \"required\": [\n    \"result\",\n    \"timeout\",\n    \"error\"\n  ]\n}",
+          "diagram": {
+            "x": 5450,
+            "y": 6538
+          }
+        },
+        {
+          "id": "HR_REQUEST_REJECTED",
+          "code": "HR_REQUEST_REJECTED",
+          "type": "RETURN",
+          "metadata": {
+            "name": "Reject Invalid HR Request"
+          },
+          "inputs": [
+            {
+              "name": "returnValue",
+              "type": "string",
+              "value": "The HR request contains invalid or unsupported parameters."
+            }
+          ],
+          "outcomes": {},
+          "diagram": {
+            "x": 5850,
+            "y": 5000
+          }
+        },
+        {
+          "id": "end",
+          "code": "END",
+          "type": "END",
+          "metadata": {
+            "description": "End of data pipeline",
+            "name": "End"
+          },
+          "outcomes": {},
+          "inputs": []
+        },
+        {
+          "id": "VALIDATE_MANAGER_ID",
+          "code": "VALIDATE_MANAGER_ID",
+          "type": "CODE",
+          "metadata": {
+            "name": "Validate Manager Person Identifier",
+            "returnType": "object",
+            "sourceCode": "const value = $context.$triggers.REST.$input.managerId;\nif (typeof value === 'number' && (!Number.isSafeInteger(value) || value <= 0)) throw new Error('Invalid manager person identifier');\nif (typeof value !== 'number' && typeof value !== 'string') throw new Error('Invalid manager person identifier');\nconst managerId = String(value).trim();\nif (!/^[1-9][0-9]{0,29}$/.test(managerId)) throw new Error('Invalid manager person identifier');\nreturn {managerId};",
+            "errorNodeId": "HR_REQUEST_REJECTED"
+          },
+          "inputs": [],
+          "outcomes": {
+            "success": "FETCH_MANAGER_ASSIGNMENT"
+          },
+          "outputSpecification": "{\n  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"result\": {\n      \"type\": \"object\"\n    },\n    \"timeout\": {\n      \"type\": \"boolean\"\n    },\n    \"error\": {\n      \"type\": \"string\"\n    }\n  },\n  \"additionalProperties\": false,\n  \"required\": [\n    \"result\",\n    \"timeout\",\n    \"error\"\n  ]\n}",
+          "diagram": {
+            "x": 5000,
+            "y": 5650
+          }
+        },
+        {
+          "id": "FETCH_MANAGER_ASSIGNMENT",
+          "code": "FETCH_MANAGER_ASSIGNMENT",
+          "type": "BO_FUNCTION",
+          "metadata": {
+            "name": "Resolve Manager Primary Assignment",
+            "businessObjectCode": "ORA_HCM_GLOBALHUMA_XX_EMPLOYMENTGHR",
+            "functionName": "GetWorkerPrimaryAssignmentInfo"
+          },
+          "inputs": [
+            {
+              "name": "personId",
+              "type": "string",
+              "required": true,
+              "value": "{{$context.$nodes.VALIDATE_MANAGER_ID.$output.result.managerId}}"
+            }
+          ],
+          "outcomes": {
+            "success": "VALIDATE_REQUEST_WORKERCOUNTBYMANAGERANDJOB"
+          },
+          "diagram": {
+            "x": 5000,
+            "y": 5872
+          }
+        }
+      ],
+      "rootNode": "start",
+      "variables": [],
+      "errorHandlers": [
+        {
+          "type": "EMAIL",
+          "inputs": [
+            {
+              "name": "toList",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "name": "ccList",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "name": "subject",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "name": "body",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        }
+      ]
+    },
+    "modelConfiguration": {
+      "code": "ORA_MODEL_GPT_6_LUNA",
+      "modelName": "GPT-6 Luna (Balanced)",
+      "provider": "CERT_PREMIUM",
+      "model": "OCI_GPT_6_LUNA",
+      "modelProperties": {
+        "max_completion_tokens": 32000,
+        "reasoning_effort": "medium",
+        "verbosity": "medium"
+      }
+    },
+    "humanApprovalFlag": false,
+    "waitFlag": false,
+    "triggers": [
+      {
+        "type": "REST",
+        "inputs": [
+          {
+            "id": "1777548937911",
+            "name": "managerId",
+            "scope": "JOB",
+            "type": "string"
+          }
+        ]
+      }
+    ],
+    "deletedTriggerTypes": [],
+    "answerInUserLanguage": false,
+    "userLanguagePrompt": "",
+    "chatExpTPFileUploadEnabledFlag": false,
+    "chatExpThirdPartyDetails": [],
+    "diagram": {
+      "orientation": "vertical",
+      "commentNodes": []
+    }
+  },
+  "workflowCode": "XX_WORKER_CNT_JOB_BY_MGR",
+  "name": "Count of Workers by Job",
+  "description": "Returns worker counts grouped by job across all direct and indirect reports of the supplied manager person identifier.",
+  "family": "HCM",
+  "product": "GLOBAL_HUMAN_RESOURCES",
+  "status": "DRAFT",
+  "customFlag": false,
+  "aiAppsCompatibleFlag": false,
+  "firstStarterQuestion": null,
+  "secondStarterQuestion": null,
+  "thirdStarterQuestion": null,
+  "hiddenFlag": false,
+  "seededFlag": false,
+  "accessModifier": "public",
+  "architecture": "data_pipeline",
+  "sourceWorkflowCode": null,
+  "customizationPolicy": null,
+  "isTemplate": false,
+  "emailConfigCode": null,
+  "jobRequestId": null,
+  "header": {}
+}
